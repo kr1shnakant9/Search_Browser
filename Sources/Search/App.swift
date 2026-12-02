@@ -665,8 +665,8 @@ struct ContentView: View {
             // room before the column slides away reached past the window's
             // far edge with the card's own round corners, and the card's
             // edge was seen to grow out of the window and come back. Folded
-            // away, the card is the whole window, edge to edge, its corners
-            // square; it grows into that and back with the column's slide.
+            // away, the card grows to the edges and back with the column's
+            // slide. A full-screen browser window keeps the page's corners.
             stage
                 .modifier(DevToolsStage(browser: browser))
                 // The tabs folded away: a line says the page is coming
@@ -688,11 +688,11 @@ struct ContentView: View {
                 .modifier(PixelOffset(offset: CGSize(width: sideOnRight ? farGap - laidFar : chrome.width - roomed.width,
                                                      height: chrome.height - roomed.height),
                                       scale: displayScale))
-                .modifier(CardEdge(on: cards && !browser.prefs.splitView, insets: cardInsets,
+                .modifier(CardEdge(on: clipsPage && !browser.prefs.splitView, insets: cardInsets,
                                    corner: cardCorner, scale: displayScale))
                 // The page's own view cut to the card, on the same frames.
                 .modifier(CardClip(card: cardInsets, corner: cardCorner, scale: displayScale,
-                                   on: cards))
+                                   on: clipsPage))
 
             // An extension's side panel, on the side away from the column
             // (see SidePanel.swift); two pages in Split View share what's left.
@@ -827,12 +827,18 @@ struct ContentView: View {
     private var foldedWidth: CGFloat { 0 }
 
     /// The column folded away with the page as a card: the card takes the
-    /// whole window, with no gap around it and square corners. Out over the
-    /// page, the column is a card of its own (see Fold).
+    /// whole window, with no gap around it. Out over the page, the column
+    /// is a card of its own (see Fold).
     private var edgeToEdge: Bool { cards && browser.folded }
 
-    /// The card's corners: square edge to edge.
-    private var cardCorner: CGFloat { cards && !edgeToEdge ? Metrics.cardRadius : 0 }
+    /// Use the card's curve in a full-screen browser window, even when the
+    /// page reaches the edges. A page's own full screen uses WebKit's window.
+    private var cardCorner: CGFloat {
+        let roundsCorners = (cards && !edgeToEdge) || (browser.fullScreen && fullscreenTab == nil)
+        return roundsCorners ? (browser.fullScreen ? 16 : Metrics.cardRadius) : 0
+    }
+
+    private var clipsPage: Bool { cards || cardCorner > 0 }
 
     /// Where the card lies in the window, animated with the column: what
     /// the column and the strip take, and the gaps beyond.

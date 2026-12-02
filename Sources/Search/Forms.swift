@@ -1053,11 +1053,8 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
       // The boxes going away without a new page — a sign-in done in place —
       // is the other way a sign-in shows it took.
       //
-      // Looked at a quarter of a second after the page changes, not at every
-      // change: a chat writing out its answer changes the page on every word,
-      // and looking for the boxes each time — through the whole page — made
-      // a long conversation slower with every word it wrote (3,000 words:
-      // 0.3 s without this, up to 3.7 s with it, and climbing).
+      // Rescan after a group of form changes. A page that keeps adding
+      // unrelated content, such as a streaming chat, can skip the scan.
       var settling = null, looking = null;
       function look() {
         looking = null;
@@ -1070,8 +1067,19 @@ final class FormRelay: NSObject, WKScriptMessageHandler {
           window.webkit.messageHandlers.officeForms.postMessage({ kind: 'settled' });
         }, 400);
       }
-      if (!framed) new MutationObserver(function () {
-        if (!looking) looking = setTimeout(look, 250);
+      function touchesFormFields(nodes) {
+        return Array.prototype.some.call(nodes, function (node) {
+          return node.nodeType === 1 &&
+            (node.matches('form, input') || node.querySelector('form, input'));
+        });
+      }
+
+      if (!framed) new MutationObserver(function (changes) {
+        if (looking) return;
+        var relevant = changes.some(function (change) {
+          return touchesFormFields(change.addedNodes) || touchesFormFields(change.removedNodes);
+        });
+        if (relevant) looking = setTimeout(look, 250);
       }).observe(document.documentElement, { childList: true, subtree: true });
 
       // Whether the caret is somewhere on the page that takes typing.

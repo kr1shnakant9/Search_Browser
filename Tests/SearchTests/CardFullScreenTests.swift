@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Search
 
@@ -40,5 +41,54 @@ final class CardFullScreenTests: XCTestCase {
         let store = UserDefaults(suiteName: "card-fullscreen-\(UUID().uuidString)")!
         XCTAssertFalse(store.bool(forKey: "layout.cardsFullScreen"))
         XCTAssertNotNil(SettingsIndex.items.first { $0.id == "layout.cardsFullScreen" })
+    }
+
+    func testEdgeToEdgePageRoundsOnlyWhenItsWindowFillsTheScreen() async throws {
+        _ = NSApplication.shared
+        let browser = Browser(record: WindowRecord())
+        let prefs = browser.prefs
+        let saved = (prefs.sidebar, prefs.cards, prefs.splitView)
+        prefs.sidebar = true
+        prefs.cards = false
+        prefs.splitView = false
+        defer {
+            browser.closeAll()
+            (prefs.sidebar, prefs.cards, prefs.splitView) = saved
+        }
+        browser.welcoming = false
+        browser.newsShowing = false
+        browser.newTab()
+        let tab = try XCTUnwrap(browser.active)
+        tab.go(to: try XCTUnwrap(URL(string: "about:blank")))
+
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 900, height: 600),
+                              styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        browser.window = window
+        window.contentView = NSHostingView(rootView: ContentView(browser: browser))
+        window.orderFrontRegardless()
+        defer {
+            ContentView.forget(browser)
+            window.contentView = nil
+            window.close()
+        }
+
+        try await Task.sleep(for: .milliseconds(400))
+        let stage = try XCTUnwrap(tab.web.superview as? StageView)
+        let layer = try XCTUnwrap(stage.layer)
+        XCTAssertEqual(layer.cornerRadius, 0)
+
+        browser.fullScreen = true
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertFalse(browser.asCards)
+        XCTAssertEqual(layer.cornerRadius, Metrics.cardRadius)
+        XCTAssertEqual(layer.cornerCurve, .continuous)
+        XCTAssertTrue(layer.masksToBounds)
+
+        browser.fullScreen = false
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(layer.cornerRadius, 0)
+        XCTAssertFalse(layer.masksToBounds)
     }
 }
